@@ -98,6 +98,31 @@ test("cleanup maxHistoryMessages keeps the most recent messages", async () => {
   });
 });
 
+test("cleanup maxHistoryMessages 0 removes all history messages but keeps credentials", async () => {
+  await withTempDir(async (stateDir) => {
+    await seedAccount(stateDir);
+    const nowMs = Date.UTC(2026, 4, 17);
+    await appendMessageHistory(stateDir, "bot_cleanup", [
+      { id: "m1", timestamp: Math.floor((nowMs - 2 * 1000) / 1000) },
+      { id: "m2", timestamp: Math.floor((nowMs - 1 * 1000) / 1000) }
+    ]);
+
+    const result = await cleanupState({
+      stateDir,
+      nowMs,
+      messageRetentionDays: 10000,
+      attachmentRetentionDays: 10000,
+      maxHistoryMessages: 0
+    });
+
+    assert.equal(result.totals.messagesDeleted, 2);
+    assert.equal(result.totals.messagesKept, 0);
+    assert.deepEqual(await readMessageHistory(stateDir, "bot_cleanup"), []);
+    assert.equal((await readAccount(stateDir, "bot_cleanup")).token, "bot_secret_cleanup");
+    assert.deepEqual(await readContextTokens(stateDir, "bot_cleanup"), { user_cleanup: "ctx_cleanup" });
+  });
+});
+
 test("cleanup with account scope prunes only the selected account attachments", async () => {
   await withTempDir(async (stateDir) => {
     const nowMs = Date.UTC(2026, 4, 17);

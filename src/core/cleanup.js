@@ -31,8 +31,10 @@ function pruneHistory(messages, options = {}) {
     ? nowMs - retentionDays * 24 * 60 * 60 * 1000
     : undefined;
   const afterRetention = messages.filter((message) => !isExpiredMessage(message, cutoffMs));
+  // NOTE: Array#slice(-0) === slice(0) returns the WHOLE array, so a limit of 0
+  // ("keep at most 0 messages") must be handled explicitly instead of via slice(-0).
   const afterMax = Number.isFinite(maxHistoryMessages) && maxHistoryMessages >= 0 && afterRetention.length > maxHistoryMessages
-    ? afterRetention.slice(-maxHistoryMessages)
+    ? (maxHistoryMessages === 0 ? [] : afterRetention.slice(-maxHistoryMessages))
     : afterRetention;
 
   return {
