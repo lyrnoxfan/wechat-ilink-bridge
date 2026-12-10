@@ -275,8 +275,8 @@ export const mcpTools = Object.freeze([
         },
         kind: {
           type: "string",
-          enum: ["file", "image"],
-          description: "Send mode. Use image only for image MIME types."
+          enum: ["file", "image", "voice", "video"],
+          description: "Send mode. file is generic and auto-detects image/video from the file type; use image, voice, or video explicitly to force that display."
         },
         typing: {
           type: "boolean",

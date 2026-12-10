@@ -12,8 +12,10 @@ export const protocolDefaults = Object.freeze({
   delayedQueueMaxItems: 100,
   messageRetentionDays: 30,
   attachmentRetentionDays: 30,
-  maxHistoryMessages: 10000,
-  maxUploadBytes: 25 * 1024 * 1024
+  maxHistoryMessages: 10000
+  // No maxUploadBytes default: file size is not capped locally any more.
+  // Set WX_MAX_UPLOAD_BYTES explicitly if a local cap is ever wanted;
+  // otherwise the iLink server / CDN decides the real limit.
 });
 
 export const endpoints = Object.freeze({

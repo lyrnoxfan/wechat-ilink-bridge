@@ -48,7 +48,9 @@ test("loads defaults and resolves a Windows default state directory", async () =
 
     assert.equal(config.baseUrl, "https://ilinkai.weixin.qq.com");
     assert.equal(config.channelVersion, "0.1.0");
-    assert.equal(config.maxUploadBytes, 25 * 1024 * 1024);
+    // No local upload size cap by default any more; only an explicit
+    // WX_MAX_UPLOAD_BYTES sets one.
+    assert.equal(config.maxUploadBytes, undefined);
     assert.equal(config.stateDir, path.join(cwd, "Local App Data", "wxb"));
   });
 });

@@ -38,10 +38,11 @@ WeChat-iLink Bridge（`wxb`）是一个面向 AI Agent 的微信 iLink 本地桥
 
 ## M11 能力范围
 
-- `wxb send --file <path>`：AES-128-ECB 加密并上传本地文件，再发送给已有上下文的微信用户。
+- `wxb send --file <path>`：AES-128-ECB 加密并上传本地文件，再发送给已有上下文的微信用户。任意后缀都可发（未知类型按通用二进制发）；图片/视频经 `--file` 会自动按图片/视频消息发出。
 - `wxb send --image <path>`：校验本地图片 MIME，上传并发送图片消息。
+- `wxb send --video <path>`：上传并发送视频消息。
 - `wxb send --typing`：发送前获取 `typing_ticket` 并显示输入状态，发送后尽力停止输入状态。
-- 本地文件不存在、目录路径、超过 `WX_MAX_UPLOAD_BYTES`、未知 MIME 或图片模式传入非图片文件时返回结构化错误。
+- 本地文件不存在、目录路径、超过显式配置的 `WX_MAX_UPLOAD_BYTES`（默认不设本地上限，实限由 iLink 服务端定）、或图片模式传入非图片文件时返回结构化错误。
 - stdout 不输出上传 URL、AES key、签名 query、bot token 或 context token。
 
 ## M14 MCP Adapter

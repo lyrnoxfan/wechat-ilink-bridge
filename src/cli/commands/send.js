@@ -53,14 +53,15 @@ export async function runSendCommand(argv, context) {
   const filePath = flags.file === true ? undefined : flags.file;
   const imagePath = flags.image === true ? undefined : flags.image;
   const voicePath = flags.voice === true ? undefined : flags.voice;
-  const mediaSources = [filePath ? "file" : undefined, imagePath ? "image" : undefined, voicePath ? "voice" : undefined].filter(Boolean);
+  const videoPath = flags.video === true ? undefined : flags.video;
+  const mediaSources = [filePath ? "file" : undefined, imagePath ? "image" : undefined, voicePath ? "voice" : undefined, videoPath ? "video" : undefined].filter(Boolean);
 
-  const sourceCount = [hasTextFlag, wantsStdin, Boolean(filePath), Boolean(imagePath), Boolean(voicePath)]
+  const sourceCount = [hasTextFlag, wantsStdin, Boolean(filePath), Boolean(imagePath), Boolean(voicePath), Boolean(videoPath)]
     .filter(Boolean)
     .length;
 
   if (sourceCount > 1) {
-    throw new WxbError("SEND_SOURCE_AMBIGUOUS", "Use only one of --text, --stdin, --file, --image, or --voice.", {
+    throw new WxbError("SEND_SOURCE_AMBIGUOUS", "Use only one of --text, --stdin, --file, --image, --voice, or --video.", {
       retryable: false
     });
   }
@@ -71,7 +72,7 @@ export async function runSendCommand(argv, context) {
       accountId: flags.account === true ? undefined : flags.account,
       userId,
       alias,
-      filePath: filePath ?? imagePath ?? voicePath,
+      filePath: filePath ?? imagePath ?? voicePath ?? videoPath,
       kind: mediaSources[0],
       config: context.config,
       timeoutMs: optionalNumber(flags.timeout) ?? context.config.fetchTimeoutMs,
@@ -83,7 +84,7 @@ export async function runSendCommand(argv, context) {
   }
 
   if (!hasTextFlag && !wantsStdin && positionals.length < (alias ? 1 : 2)) {
-    throw new WxbError("SEND_SOURCE_REQUIRED", "Use --text, --stdin, --file, --image, or --voice.", {
+    throw new WxbError("SEND_SOURCE_REQUIRED", "Use --text, --stdin, --file, --image, --voice, or --video.", {
       retryable: false
     });
   }

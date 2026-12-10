@@ -14,7 +14,10 @@ import { generateClientId, makeWechatUin } from "../../src/core/ilink-client.js"
 test("M0 constants match documented defaults", () => {
   assert.equal(protocolDefaults.channelVersion, "0.1.0");
   assert.equal(protocolDefaults.qrBotType, 3);
-  assert.equal(protocolDefaults.maxUploadBytes, 25 * 1024 * 1024);
+  // No local upload size cap by default any more (see send-media.js).
+  assert.equal(protocolDefaults.maxUploadBytes, undefined);
+  assert.equal(outgoingItemTypes.video, 5);
+  assert.equal(uploadMediaTypes.video, 2);
   assert.equal(endpoints.getUpdates, "/ilink/bot/getupdates");
   assert.equal(endpoints.getUploadUrl, "/ilink/bot/getuploadurl");
   assert.equal(endpoints.sendTyping, "/ilink/bot/sendtyping");

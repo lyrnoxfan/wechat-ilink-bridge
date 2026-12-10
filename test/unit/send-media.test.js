@@ -250,22 +250,91 @@ test("sendMedia reports local file validation failures before contacting the cli
       (error) => error.code === "MEDIA_FILE_TOO_LARGE"
     );
 
+    // Unknown extensions are no longer rejected: they go out as generic
+    // files with application/octet-stream.
     const unknownPath = path.join(stateDir, "unknown.bin");
     await writeFile(unknownPath, Buffer.from("unknown"));
-    await assert.rejects(
-      sendMedia({
+    const unknownResult = await sendMedia({
+      stateDir,
+      userId: "user_media",
+      filePath: unknownPath,
+      kind: "file",
+      client,
+      config: { maxUploadBytes: 1024, cdnBaseUrl: "https://upload.example/c2c" }
+    });
+    assert.equal(unknownResult.kind, "file");
+    assert.equal(unknownResult.mimeType, "application/octet-stream");
+    assert.equal(unknownResult.sent, true);
+
+    assert.equal(client.calls.getUploadUrl.length, 1);
+    assert.equal(client.calls.uploadBytes.length, 1);
+    assert.equal(client.calls.sendMediaMessage.length, 1);
+  });
+});
+
+test("sendMedia sends video explicitly and auto-detects video from kind=file", async () => {
+  await withTempDir(async (stateDir) => {
+    await seedAccount(stateDir);
+    // Minimal ftyp box so ffprobe-free duration probing still runs (0 on failure).
+    const videoPath = path.join(stateDir, "clip.mp4");
+    await writeFile(videoPath, Buffer.from("....ftypisom...."));
+    const client = fakeMediaClient();
+
+    const explicit = await sendMedia({
+      stateDir,
+      userId: "user_media",
+      filePath: videoPath,
+      kind: "video",
+      client,
+      config: { maxUploadBytes: 1024, cdnBaseUrl: "https://upload.example/c2c" }
+    });
+    assert.equal(explicit.kind, "video");
+    assert.equal(explicit.mimeType, "video/mp4");
+    assert.equal(client.calls.getUploadUrl[0].upload.media_type, 2);
+    assert.equal(client.calls.sendMediaMessage[0].item.type, 5);
+    assert.ok(client.calls.sendMediaMessage[0].item.video_item);
+    assert.equal(client.calls.sendMediaMessage[0].item.video_item.media.encrypt_query_param, "download_param_fixture");
+
+    // Same file via the generic kind=file path must also arrive as video.
+    const client2 = fakeMediaClient();
+    const auto = await sendMedia({
+      stateDir,
+      userId: "user_media",
+      filePath: videoPath,
+      kind: "file",
+      client: client2,
+      config: { maxUploadBytes: 1024, cdnBaseUrl: "https://upload.example/c2c" }
+    });
+    assert.equal(auto.kind, "video");
+    assert.equal(client2.calls.sendMediaMessage[0].item.type, 5);
+  });
+});
+
+test("sendMedia sends html/apk/7z as generic files without a whitelist", async () => {
+  await withTempDir(async (stateDir) => {
+    await seedAccount(stateDir);
+    const cases = [
+      ["page.html", "<html>hi</html>", "text/html"],
+      ["app.apk", "PK\x03\x04fake", "application/vnd.android.package-archive"],
+      ["pack.7z", "7z\xbc\xaf'\x1c", "application/x-7z-compressed"]
+    ];
+    for (const [name, content, mime] of cases) {
+      const filePath = path.join(stateDir, name);
+      await writeFile(filePath, Buffer.from(content));
+      const client = fakeMediaClient();
+      const result = await sendMedia({
         stateDir,
         userId: "user_media",
-        filePath: unknownPath,
+        filePath,
         kind: "file",
-        client
-      }),
-      (error) => error.code === "MEDIA_TYPE_UNSUPPORTED"
-    );
-
-    assert.equal(client.calls.getUploadUrl.length, 0);
-    assert.equal(client.calls.uploadBytes.length, 0);
-    assert.equal(client.calls.sendMediaMessage.length, 0);
+        client,
+        config: { maxUploadBytes: 1024, cdnBaseUrl: "https://upload.example/c2c" }
+      });
+      assert.equal(result.kind, "file");
+      assert.equal(result.mimeType, mime);
+      assert.equal(result.sent, true);
+      assert.equal(client.calls.getUploadUrl[0].upload.media_type, 3);
+    }
   });
 });
 

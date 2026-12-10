@@ -16,6 +16,7 @@ import { withAccountLock } from "../state/lock.js";
 
 const mediaTypeByKind = Object.freeze({
   image: uploadMediaTypes.image,
+  video: uploadMediaTypes.video,
   file: uploadMediaTypes.file,
   voice: uploadMediaTypes.voice
 });
@@ -41,19 +42,43 @@ const mimeByExtension = Object.freeze({
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".flac": "audio/flac",
   ".amr": "audio/amr",
   ".ogg": "audio/ogg",
-  ".silk": "audio/silk"
+  ".silk": "audio/silk",
+  // Video: sent as a video message (type 5), not as a generic file.
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
+  ".webm": "video/webm",
+  ".mkv": "video/x-matroska",
+  ".avi": "video/x-msvideo",
+  ".flv": "video/x-flv",
+  ".wmv": "video/x-ms-wmv",
+  ".3gp": "video/3gpp",
+  // Common file types. Anything not listed here falls back to
+  // application/octet-stream below instead of being rejected.
+  ".apk": "application/vnd.android.package-archive",
+  ".7z": "application/x-7z-compressed",
+  ".rar": "application/vnd.rar",
+  ".tar": "application/x-tar",
+  ".gz": "application/gzip",
+  ".html": "text/html",
+  ".htm": "text/html",
+  ".log": "text/plain",
+  ".epub": "application/epub+zip"
 });
 
 function inferMimeType(filePath) {
-  return mimeByExtension[path.extname(filePath).toLowerCase()];
+  // No whitelist: unknown extensions are sent as generic binary, never rejected.
+  return mimeByExtension[path.extname(filePath).toLowerCase()] ?? "application/octet-stream";
 }
 
 const execFileAsync = promisify(execFile);
 const SILK_ENCODER = "/home/hatch/workspace/silk-tools/encoder";
 
-async function getAudioDurationMs(filePath) {
+async function getMediaDurationMs(filePath) {
   try {
     const { stdout } = await execFileAsync("ffprobe", [
       "-v", "error", "-show_entries", "format=duration",
@@ -190,8 +215,11 @@ async function inspectLocalMedia(filePath, kind, config = {}) {
     });
   }
 
-  const maxUploadBytes = config.maxUploadBytes ?? 25 * 1024 * 1024;
-  if (info.size > maxUploadBytes) {
+  // No local size cap by default: only enforce one when it is explicitly
+  // configured (WX_MAX_UPLOAD_BYTES / config.maxUploadBytes). The iLink
+  // server / CDN is the real limit; a too-large file fails there, not here.
+  const maxUploadBytes = config.maxUploadBytes;
+  if (maxUploadBytes !== undefined && maxUploadBytes !== null && info.size > maxUploadBytes) {
     throw new WxbError("MEDIA_FILE_TOO_LARGE", "Media file exceeds the configured upload size limit.", {
       retryable: false,
       details: {
@@ -203,8 +231,10 @@ async function inspectLocalMedia(filePath, kind, config = {}) {
   }
 
   const mimeType = inferMimeType(absolutePath);
-  if (!mimeType || (kind === "image" && !mimeType.startsWith("image/"))) {
-    throw new WxbError("MEDIA_TYPE_UNSUPPORTED", "Media MIME type could not be inferred or is not supported for this send mode.", {
+  // Only an explicit image send still requires an image MIME type; every
+  // other kind accepts any file type (unknown types go out as octet-stream).
+  if (kind === "image" && !mimeType.startsWith("image/")) {
+    throw new WxbError("MEDIA_TYPE_UNSUPPORTED", "Media MIME type is not an image, but kind=image was requested.", {
       retryable: false,
       details: {
         path: absolutePath,
@@ -221,11 +251,14 @@ async function inspectLocalMedia(filePath, kind, config = {}) {
   let finalFileName = sanitizeAttachmentFileName(path.basename(absolutePath));
   let durationMs = 0;
   if (kind === "voice") {
-    durationMs = await getAudioDurationMs(absolutePath);
+    durationMs = await getMediaDurationMs(absolutePath);
     if (!isSilkFile(absolutePath, bytes)) {
       finalBytes = await convertToSilk(absolutePath);
       finalFileName = finalFileName.replace(/\.[^.]+$/, "") + ".silk";
     }
+  } else if (mimeType.startsWith("video/") || mimeType.startsWith("audio/")) {
+    // Duration for video/audio items (ffprobe fails soft to 0).
+    durationMs = await getMediaDurationMs(absolutePath);
   }
 
   return {
@@ -288,6 +321,27 @@ function buildMediaItem({ kind, local, encryptedBytes, aesKeyHex, downloadParam 
     };
   }
 
+  if (kind === "video") {
+    // No live outbound video fixture exists for the exact video_item shape;
+    // mirror file_item (file_name/md5/len) plus duration/playtime, the fields
+    // the normalizer already reads back for inbound video. Extra fields are
+    // ignored by the server; the upload media_type=2 and item type=5 are
+    // what mark this as a video.
+    return {
+      type: outgoingItemTypes.video,
+      video_item: {
+        media: {
+          ...buildCdnMedia({ downloadParam, aesKeyHex })
+        },
+        file_name: local.fileName,
+        md5: local.rawMd5,
+        len: String(local.rawSize),
+        duration: local.durationMs ?? 0,
+        playtime: local.durationMs ?? 0
+      }
+    };
+  }
+
   return {
     type: outgoingItemTypes.file,
     file_item: {
@@ -318,8 +372,8 @@ export async function sendMedia(options = {}) {
     throw new TypeError("stateDir is required");
   }
 
-  if (!["file", "image", "voice"].includes(kind)) {
-    throw new WxbError("MEDIA_KIND_UNSUPPORTED", "Only file, image and voice sends are supported.", {
+  if (!["file", "image", "voice", "video"].includes(kind)) {
+    throw new WxbError("MEDIA_KIND_UNSUPPORTED", "Only file, image, voice and video sends are supported.", {
       retryable: false,
       details: { kind }
     });
@@ -331,6 +385,13 @@ export async function sendMedia(options = {}) {
   });
   const account = await resolveSendAccount(stateDir, accountId);
   const local = await inspectLocalMedia(filePath, kind, config);
+  // kind=file is the generic path: send images as images and videos as
+  // videos so they show inline instead of as plain attachments. An explicit
+  // kind always wins.
+  const effectiveKind = kind === "file"
+    ? (local.mimeType.startsWith("image/") ? "image"
+      : local.mimeType.startsWith("video/") ? "video" : "file")
+    : kind;
   const client = providedClient ?? new IlinkClient({
     baseUrl: account.baseUrl ?? config.baseUrl,
     channelVersion: config.channelVersion
@@ -365,7 +426,7 @@ export async function sendMedia(options = {}) {
       const fileKey = randomBytes(16).toString("hex");
       const uploadRequest = buildUploadRequest({
         fileKey,
-        mediaType: mediaTypeByKind[kind],
+        mediaType: mediaTypeByKind[effectiveKind],
         targetUserId,
         local,
         encryptedBytes,
@@ -384,7 +445,7 @@ export async function sendMedia(options = {}) {
       if (!uploadUrl) {
         throw new WxbError("MEDIA_UPLOAD_URL_MISSING", "iLink did not return a media upload URL.", {
           retryable: false,
-          details: { kind, fileName: local.fileName }
+          details: { kind: effectiveKind, fileName: local.fileName }
         });
       }
 
@@ -410,12 +471,12 @@ export async function sendMedia(options = {}) {
       if (!downloadParam) {
         throw new WxbError("MEDIA_UPLOAD_PARAM_MISSING", "CDN upload did not return an encrypted media download parameter.", {
           retryable: false,
-          details: { kind, fileName: local.fileName }
+          details: { kind: effectiveKind, fileName: local.fileName }
         });
       }
 
       const item = buildMediaItem({
-        kind,
+        kind: effectiveKind,
         local,
         encryptedBytes,
         aesKeyHex,
@@ -442,7 +503,7 @@ export async function sendMedia(options = {}) {
             ...(error.details ?? {}),
             uploaded: true,
             clientId,
-            kind,
+            kind: effectiveKind,
             fileName: local.fileName
           }
         });
@@ -454,10 +515,10 @@ export async function sendMedia(options = {}) {
         fromUserId: account.ownerUserId,
         toUserId: targetUserId,
         timestamp: Math.floor(Date.now() / 1000),
-        type: kind,
+        type: effectiveKind,
         contextToken: activeContextToken,
         attachment: {
-          kind,
+          kind: effectiveKind,
           fileKey,
           fileName: local.fileName,
           mimeType: local.mimeType,
@@ -484,7 +545,7 @@ export async function sendMedia(options = {}) {
       return {
         accountId: account.accountId,
         toUserId: targetUserId,
-        kind,
+        kind: effectiveKind,
         clientId,
         fileName: local.fileName,
         mimeType: local.mimeType,
