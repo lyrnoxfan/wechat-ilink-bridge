@@ -59,7 +59,12 @@ user_id = (last_in or {}).get("fromUserId") or last.get("toUserId") or ""
 def silent(reason):
     print(json.dumps({"wake": False, "reason": reason, "silence_sec": silence_sec}))
 
-if last.get("direction") != "outgoing":
+unreplied = last.get("direction") != "outgoing"
+if unreplied and silence_sec < 300:
+    # He spoke last: normally the reply hook owns it. But if 5+ min pass
+    # with no reply, that wake was lost (e.g. hook edited mid-run ->
+    # wake_superseded, cursor already consumed) and waiting would
+    # deadlock forever. Wake the model to reply + cling instead.
     silent("he spoke last, reply hook owns it"); raise SystemExit
 if silence_sec < 120:
     silent("reply turn may still be sending"); raise SystemExit
@@ -88,6 +93,7 @@ print(json.dumps({
         "silenceSeconds": silence_sec,
         "localTime": local.strftime("%Y-%m-%d %H:%M"),
         "judgmentWakesToday": state.get("count", 0) + (1 if os.environ.get("HATCH_HOOK_DRY_RUN") == "1" else 0),
+        "unrepliedIncoming": unreplied,
         "history": history,
     },
 }, ensure_ascii=False))
