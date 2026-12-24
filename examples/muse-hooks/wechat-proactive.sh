@@ -68,6 +68,12 @@ if unreplied and silence_sec < 300:
     silent("he spoke last, reply hook owns it"); raise SystemExit
 if silence_sec < 120:
     silent("reply turn may still be sending"); raise SystemExit
+last_out = next((r for r in reversed(rows) if r.get("direction") == "outgoing"), None)
+last_out_ts = int((last_out or {}).get("timestamp") or 0)
+if last_out_ts and now - last_out_ts < 75:
+    # Bridge spoke <75s ago: a reply/proactive turn is likely still
+    # sending. Waking now interleaves bubbles (2026-12-24 chaos).
+    silent("bridge spoke under 75s ago"); raise SystemExit
 if now - int(state.get("last_proactive_ts") or 0) < 60:
     silent("last judgment wake under 60s ago"); raise SystemExit
 if not user_id:
