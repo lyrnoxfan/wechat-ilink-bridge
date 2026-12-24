@@ -6,7 +6,8 @@ This project follows semantic versioning after the first public package. Pre-`0.
 
 ## Unreleased
 
-- No changes yet.
+- Added Muse hook-only auto-reply deployment docs and example scripts (`docs/muse-autoreply.md`, `examples/muse-hooks/`): near-continuous long-poll receiving (5s hook attempts, back-to-back fetch loop), multi-bubble replies instead of one-message Q&A, and model-judged proactive messages with no cooldown/cap. No cron polling needed.
+- README intro updated to match current send capabilities (any file type, video, voice-to-SILK).
 
 ## 0.2.0 - 2026-05-18
 

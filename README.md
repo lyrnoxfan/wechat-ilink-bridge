@@ -6,7 +6,9 @@ License: [MIT](LICENSE)
 
 Public npm bin 公开稳定 CLI bin `wxb` 和 P2 MCP adapter bin `wxb-mcp`；`wxb-spike` 不作为公开 bin 发布。
 
-WeChat-iLink Bridge（`wxb`）是一个面向 AI Agent 的微信 iLink 本地桥接 CLI。当前源码版本为 `0.2.0`：`wxb send` 支持文本、文件、图片和可选 typing 状态，`wxb-mcp` 暴露 fetch/send/status/listUsers/analyzeMedia 工具，上传密钥和 CDN URL 继续只在 bridge 内部流转。当前 npm 已发布版本仍为 M12 beta。
+WeChat-iLink Bridge（`wxb`）是一个面向 AI Agent 的微信 iLink 本地桥接 CLI。当前源码版本为 `0.2.0`：`wxb send` 支持文本、任意类型文件、图片、视频、语音（自动转 SILK）和可选 typing 状态，`wxb-mcp` 暴露 fetch/send/status/listUsers/analyzeMedia 工具，上传密钥和 CDN URL 继续只在 bridge 内部流转。当前 npm 已发布版本仍为 M12 beta。
+
+本 fork 的实际部署方式（Muse hook-only 自动回复：近连续长轮询接收、多气泡连发、模型自己判断的主动消息，不用定时任务轮询）见 [`docs/muse-autoreply.md`](docs/muse-autoreply.md)，示例脚本在 [`examples/muse-hooks/`](examples/muse-hooks/)。
 
 ## P0 能力范围
 
